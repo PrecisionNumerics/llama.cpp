@@ -2,7 +2,7 @@
 
 #include "llama-impl.h"
 #include "llama-mmap.h"
-#include "llama-model.h"
+#include "models/models.h"
 
 #include <map>
 #include <cassert>
@@ -146,6 +146,28 @@ llama_adapter_lora_weight * llama_adapter_lora::get_weight(ggml_tensor * w) {
     }
 
     return nullptr;
+}
+
+static bool is_flint_packed_expert(const llama_model & model, const ggml_tensor * tensor) {
+    if (model.arch != LLM_ARCH_FLINT) {
+        return false;
+    }
+
+    // These tensors go directly to ggml_mul_mat_id_multi in Flint's grouped MoE graph.
+    const auto & flint = static_cast<const llama_model_flint &>(model);
+    for (const auto & groups : flint.expert_groups) {
+        for (const auto & group : groups) {
+            if (tensor == group.gate_up || tensor == group.down) {
+                return true;
+            }
+        }
+    }
+    for (const auto & shared : flint.shared_experts) {
+        if (tensor == shared.gate_up || tensor == shared.down) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static void llama_adapter_lora_init_impl(llama_model & model, FILE * file, llama_adapter_lora & adapter) {
@@ -333,6 +355,9 @@ static void llama_adapter_lora_init_impl(llama_model & model, FILE * file, llama
         const auto * model_tensor = model.get_tensor(name.c_str());
         if (!model_tensor) {
             throw std::runtime_error("LoRA tensor '" + name + "' does not exist in base model (hint: maybe wrong base model?)");
+        }
+        if (is_flint_packed_expert(model, model_tensor)) {
+            throw std::runtime_error("LoRA tensor '" + name + "' targets a packed Flint expert tensor, which is not supported");
         }
         // build_lora_mm feeds a folded weight's LoRA delta the primal input, so folded matmul weights are fine;
         // a latent lookup table (token_embd, also the head when the output is tied) stores rotated rows, refuse it
