@@ -1,0 +1,55 @@
+name: PrecisionNumerics backend CUDA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  cuda:
+    name: Mixed-expert CUDA vs CPU reference
+    if: >-
+      github.repository == 'PrecisionNumerics/llama.cpp' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      vars.PN_CUDA_RUNNER_GROUP != ''
+    # Restrict this Linux CUDA runner group to this workflow at refs/heads/master.
+    runs-on:
+      group: ${{ vars.PN_CUDA_RUNNER_GROUP }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build CUDA backend tests
+        run: |
+          nvidia-smi
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=native \
+            -DLLAMA_BUILD_TESTS=ON -DLLAMA_BUILD_SERVER=OFF \
+            -DLLAMA_BUILD_APP=OFF -DLLAMA_OPENSSL=OFF
+          cmake --build build --parallel 2 --target test-backend-ops
+
+      - name: Compare single-token and multi-token results
+        run: |
+          results="$RUNNER_TEMP/pn-cuda-ops.csv"
+          build/bin/test-backend-ops test -b CUDA0 -o MUL_MAT_ID_MULTI \
+            -p 'm=(64|128),n=(1|8),k=256,' --output csv | tee "$results"
+
+          # The binary can exit zero when all selected cases are skipped.
+          prefix='^"CUDA0","MUL_MAT_ID_MULTI","types=\[q1_0,q2_0,q4_0\],[^"]*,'
+          suffix='[^"]*","test","1","",'
+          for tokens in 1 8; do
+            for shape in 'b=1,swiglu=1,weighted=0,m=128' 'b=0,swiglu=0,weighted=1,m=64'; do
+              if ! grep -Eq "${prefix}${shape},n=${tokens},k=256,skip=0,${suffix}" "$results"; then
+                echo "::error::Missing passing CUDA0 mixed-expert comparison for n=$tokens ($shape)"
+                exit 1
+              fi
+              echo "Passed CUDA0 mixed-expert comparison for n=$tokens ($shape)"
+            done
+          done

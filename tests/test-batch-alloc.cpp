@@ -625,6 +625,29 @@ static void test_split(testing & t) {
         t.assert_equal(3u, ub.n_tokens);
     });
 
+    t.test("split_equal_limits_sequence_sets", [&](testing & t) {
+        batch_builder bb;
+        for (llama_seq_id s = 0; s < 3; ++s) {
+            bb.add(0, {s}, true);
+        }
+
+        llama_batch_allocr ba(1);
+        t.assert_true(ba.init(bb.b, vocab, false));
+
+        for (bool sequential : {false, true}) {
+            ba.split_reset();
+            llama_seq_id next_seq = 0;
+            for (uint32_t expected : {2u, 1u, 0u}) {
+                llama_ubatch ub = ba.split_equal(2, sequential, 0);
+                t.assert_equal(expected, ub.n_tokens);
+                for (uint32_t i = 0; i < ub.n_tokens; ++i) {
+                    t.assert_equal(next_seq++, ub.seq_id[i][0]);
+                }
+            }
+            t.assert_equal(3, next_seq);
+        }
+    });
+
     t.test("split_equal_unequal_lengths", [&](testing & t) {
         batch_builder bb;
         for (int i = 0; i < 4; ++i) {

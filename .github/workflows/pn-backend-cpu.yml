@@ -1,0 +1,38 @@
+name: PrecisionNumerics backend CPU
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  cpu:
+    name: Batch allocation and Flint CPU tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TEST_FILTER: '^test-(batch-alloc|flint-.*)$'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build CPU tests
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_CUDA=OFF -DLLAMA_BUILD_TESTS=ON -DLLAMA_BUILD_SERVER=OFF \
+            -DLLAMA_BUILD_APP=OFF -DLLAMA_OPENSSL=OFF
+          target_list=$(ctest --test-dir build --show-only=json-v1 -R "$TEST_FILTER" |
+            jq -er '[.tests[].name] | select(contains(["test-batch-alloc", "test-flint-mixed-expert-reference"])) | .[]')
+          mapfile -t targets <<< "$target_list"
+          cmake --build build --parallel 4 --target "${targets[@]}"
+
+      - name: Run CPU tests
+        run: |
+          ctest --test-dir build --output-on-failure --no-tests=error -R "$TEST_FILTER"
