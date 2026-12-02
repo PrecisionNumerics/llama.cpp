@@ -1,4 +1,21 @@
-# llama.cpp
+# PrecisionNumerics llama.cpp
+
+## Run Boole models
+
+Build the revision of this fork pinned by the Boole demo. Boole-32B-A2.5B-Preview requires a CUDA GPU.
+Boole-1.7B also runs on CPU.
+
+```bash
+git clone https://github.com/PrecisionNumerics/boole-demo.git
+cd boole-demo
+bash scripts/setup_llama_cpp.sh
+```
+
+For a CPU build of Boole-1.7B, run `GGML_CUDA=0 bash scripts/setup_llama_cpp.sh`. The demo's
+[quick start](https://github.com/PrecisionNumerics/boole-demo#quick-start) includes the GGUF downloads and
+the corresponding `llama-server` commands.
+
+## Upstream llama.cpp
 
 ![llama.cpp](https://raw.githubusercontent.com/ggml-org/llama-brand/refs/heads/master/logo/svg/cover/llama-cpp/cover-llama-cpp-dark.svg)
 
@@ -17,7 +34,7 @@
 
 </div>
 
-## Quick start
+### Upstream quick start
 
 A few options to get `llama.cpp` installed on your machine:
 
